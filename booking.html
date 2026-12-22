@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>احجز معادك - ADÖRE</title>
+<style>*{margin:0;padding:0;box-sizing:border-box;font-family:Tahoma}body{background:#FFFEFB;padding:16px}header{display:flex;justify-content:space-between;align-items:center}header img{height:50px}.btn{background:#C5A253;color:white;padding:12px 20px;border-radius:30px;border:none;font-weight:bold;cursor:pointer;text-decoration:none;display:inline-block}.card{background:white;border:1px solid #F0E2C8;padding:16px;border-radius:18px;margin:12px auto;max-width:500px}input,select,textarea{width:100%;padding:12px;margin:8px 0;border-radius:12px;border:1px solid #ddd}h2{color:#C5A253;text-align:center;margin:14px}.apt{border:1px solid #eee;padding:12px;border-radius:14px;margin:8px 0;display:flex;justify-content:space-between;align-items:center}.booked{color:red;font-weight:bold}.hidden{display:none}</style>
+</head>
+<body>
+<header><img src="logo.png"><a class="btn" href="index.html">الرئيسية</a></header>
+<h2>احجز معادك ✦</h2>
+<div class="card" id="authBox">
+<p>لازم تعمل حساب وتدخل قبل الحجز</p>
+<input id="email" placeholder="الإيميل">
+<input id="pass" type="password" placeholder="كلمة السر">
+<button class="btn" onclick="signup()">عمل حساب</button>
+<button class="btn" onclick="login()" style="background:#333">دخول</button>
+<p id="authMsg"></p>
+</div>
+<div class="card hidden" id="doctorBox">
+<h3>لوحة الدكتور 👨‍⚕️</h3>
+<input id="aptDate" type="datetime-local">
+<button class="btn" onclick="addApt()">+ أضف معاد</button>
+<p style="font-size:12px;color:#888">المواعيد القديمة بتتمسح لوحدها كل 12 ساعة</p>
+</div>
+<div class="card"><h3>المواعيد المتاحة</h3><div id="list">جاري التحميل...</div></div>
+<div class="card hidden" id="bookBox">
+<h3>اكمل الحجز</h3><p id="selectedApt"></p>
+<input id="pname" placeholder="اسمك">
+<input id="pphone" placeholder="رقم الموبايل">
+<select id="service" onchange="checkNotes()"><option>خلع</option><option>زرع</option><option>تقويم</option><option>كشف</option><option>تبييض وتنظيف جير</option><option>شيء آخر</option></select>
+<textarea id="notes" class="hidden" placeholder="اكتب هنا: فيه وجع؟ فين الوجع؟ وعايز ايه؟"></textarea>
+<button class="btn" onclick="doBook()">تأكيد الحجز</button><p id="bookMsg"></p>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const supabase = window.supabase.createClient("https://ehejvvufopymciamzqrl.supabase.co","sb_publishable_4hoZUBooAz_5dEAltLeu9A_OdlJIaSC");
+let selectedId=null, user=null;
+const DUR={ "خلع":"30 دقيقة","زرع":"60 دقيقة","تقويم":"60 دقيقة","كشف":"15 دقيقة","تبييض وتنظيف جير":"60 دقيقة","شيء آخر":"الدكتور يحدد" };
+const DOCTOR_EMAIL="doctor@adore.clinic";
+async function signup(){ const {data,error}=await supabase.auth.signUp({email:email.value,password:pass.value}); document.getElementById('authMsg').innerText=error?error.message:'تم عمل الحساب! ادخل دلوقتي'; }
+async function login(){ const {data,error}=await supabase.auth.signInWithPassword({email:email.value,password:pass.value}); if(error){document.getElementById('authMsg').innerText=error.message;return;} user=data.user; document.getElementById('authMsg').innerText='اهلا بيك! اختار معاد'; if(user.email===DOCTOR_EMAIL) document.getElementById('doctorBox').classList.remove('hidden'); load(); }
+function checkNotes(){ document.getElementById('notes').classList.toggle('hidden', document.getElementById('service').value!=="شيء آخر"); }
+async function load(){
+  await supabase.from('appointments').delete().lt('time', new Date(Date.now()-12*60*60*1000).toISOString());
+  const {data}=await supabase.from('appointments').select('*, bookings(*)').order('time');
+  let h=''; (data||[]).forEach(a=>{
+    let booked = a.bookings && a.bookings.length>0; let b = booked ? a.bookings[0] : null;
+    h+=`<div class="apt"><div><b>${new Date(a.time).toLocaleString('ar-EG')}</b><br>${booked?'<span class="booked">محجوز</span>':'<span style="color:green">متاح</span>'}`;
+    if(user && user.email===DOCTOR_EMAIL && b) h+=`<br><small>👨‍⚕️ ${b.patient_name} | ${b.phone} | ${b.service} | المدة: ${DUR[b.service]} | ملاحظات: ${b.notes||''}</small>`;
+    h+=`</div>`; if(!booked) h+=`<button class="btn" onclick="selectApt(${a.id},'${a.time}')">اختر</button>`;
+    if(user && user.email===DOCTOR_EMAIL) h+=`<button onclick="delApt(${a.id})" style="background:red;color:white;border:none;padding:8px;border-radius:10px">حذف</button>`; h+=`</div>`;
+  });
+  document.getElementById('list').innerHTML = h || 'مفيش مواعيد دلوقتي، الدكتور هيضيف قريب';
+}
+async function addApt(){ const t=document.getElementById('aptDate').value; if(!t) return alert('اختار وقت'); await supabase.from('appointments').insert([{time:new Date(t).toISOString()}]); load(); }
+async function delApt(id){ await supabase.from('appointments').delete().eq('id',id); load(); }
+function selectApt(id,time){ if(!user) return alert('لازم تدخل بحسابك الأول'); selectedId=id; document.getElementById('bookBox').classList.remove('hidden'); document.getElementById('selectedApt').innerText='المعاد: '+new Date(time).toLocaleString('ar-EG'); }
+async function doBook(){ const name=document.getElementById('pname').value, phone=document.getElementById('pphone').value, service=document.getElementById('service').value, notes=document.getElementById('notes').value; if(!name||!phone) return alert('اكتب الاسم والموبايل'); const {error}=await supabase.from('bookings').insert([{appointment_id:selectedId, patient_name:name, phone:phone, service:service, notes:notes, user_id:user.id}]); document.getElementById('bookMsg').innerText = error ? 'المعاد ده اتحجز، اختار غيره' : 'تم الحجز بنجاح!'; load(); }
+load();
+</script>
+</body>
+</html>
